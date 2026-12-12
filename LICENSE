@@ -1,0 +1,20 @@
+                    GNU GENERAL PUBLIC LICENSE
+                       Version 2, June 1991
+
+ Copyright (C) 1989, 1991 Free Software Foundation, Inc.,
+ 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA
+ Everyone is permitted to copy and distribute verbatim copies
+ of this license document, but changing it is not allowed.
+
+This repository is based on the official LEGO MINDSTORMS EV3 open-source
+firmware (`lms2012`), Copyright (C) 2010-2013 The LEGO Group, distributed
+under the terms of the GNU General Public License, version 2 or later
+(GPL-2.0-or-later), along with reconstructed 1.10E changes and build files.
+
+See the full text of the GNU General Public License v2.0 at:
+https://www.gnu.org/licenses/old-licenses/gpl-2.0.txt
+
+Note: `lms2012/lms2012/Linux_AM1808/sys/mod/*.ko`, `lms2012/open_first/uBoot`,
+`lms2012/open_first/uImage`, and `lms2012/open_first/rootfs_overlay/` contain
+GPLv2-licensed Linux kernel/U-Boot/driver binaries extracted from official
+LEGO MINDSTORMS EV3 firmware releases.

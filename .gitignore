@@ -1,0 +1,20 @@
+# Build outputs and temporary directories
+lms2012/build/
+lms2012/open_first/EV3.cramfs.bin
+lms2012/open_first/EV3-1.10E-custom.bin
+lms2012/open_first/EV3-image.*.bin
+
+# Object and dependency files
+*.o
+*.d
+*.cmd
+.tmp_versions/
+Module.symvers
+modules.order
+
+# IDE / OS junk
+.metadata/
+.DS_Store
+Thumbs.db
+*.swp
+*~

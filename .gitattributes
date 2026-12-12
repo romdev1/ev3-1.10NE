@@ -1,0 +1,36 @@
+# Enforce LF line endings for Linux scripts, Makefiles, and EV3 target configs
+* text=auto eol=lf
+*.sh text eol=lf
+*.pl text eol=lf
+Makefile text eol=lf
+Dockerfile text eol=lf
+lms2012/lms2012/Linux_AM1808/sys/init text eol=lf
+lms2012/lms2012/Linux_AM1808/sys/lms text eol=lf
+lms2012/lms2012/Linux_AM1808/sys/exit text eol=lf
+lms2012/lms2012/Linux_AM1808/sys/run text eol=lf
+lms2012/lms2012/Linux_AM1808/sys/ctrl text eol=lf
+lms2012/lms2012/Linux_AM1808/sys/debug text eol=lf
+lms2012/open_first/rootfs_overlay/etc/fstab text eol=lf
+lms2012/open_first/rootfs_overlay/etc/hostname text eol=lf
+lms2012/open_first/rootfs_overlay/etc/init.d/* text eol=lf
+
+# Binary files
+*.bin binary
+*.so binary
+*.ko binary
+*.bz2 binary
+*.tgz binary
+*.gz binary
+*.rbf binary
+*.rgf binary
+*.rsf binary
+*.rpf binary
+*.raf binary
+*.png binary
+*.pdf binary
+*.jpg binary
+lms2012/open_first/uBoot binary
+lms2012/open_first/uImage binary
+lms2012/lms2012/Linux_AM1808/lms2012 binary
+lms2012/lms2012/Linux_AM1808/sys/lms2012 binary
+lms2012/lms2012/Linux_AM1808/sys/uf2d binary

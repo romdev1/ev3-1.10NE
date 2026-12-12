@@ -7,6 +7,8 @@ lms2012/open_first/EV3-image.*.bin
 # Object and dependency files
 *.o
 *.d
+!**/init.d/
+!lms2012/open_first/rootfs_overlay/**
 *.cmd
 .tmp_versions/
 Module.symvers

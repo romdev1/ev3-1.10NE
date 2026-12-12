@@ -2,6 +2,8 @@
 
 [![Build EV3 1.10E Firmware](https://github.com/romdev1/ev3sources/actions/workflows/build-firmware.yml/badge.svg)](https://github.com/romdev1/ev3sources/actions/workflows/build-firmware.yml)
 
+**English** | [Русский](README.ru.md) | [Suomi](README.fi.md)
+
 Reconstructed full source tree and reproducible Docker build environment for **LEGO MINDSTORMS EV3 Firmware 1.10E** (the MakeCode / UF2 USB Mass Storage release), built on top of LEGO's official open-source `lms2012` (1.09) release and binary/disassembly analysis of `LME-EV3_Firmware_1.10E.bin`.
 
 ---

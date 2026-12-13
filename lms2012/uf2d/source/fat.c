@@ -73,6 +73,7 @@ typedef struct {
 /* Virtual folder <-> EV3 filesystem mappings */
 static const DirMapping dir_mappings[] = {
     { "Projects",       "/mnt/ramdisk/prjs/BrkProg_SAVE", CL_FLAG_UF2 },
+    { "Songs",          "/mnt/ramdisk/songs",             CL_FLAG_RAW },
     { "SD Card",        "/media/card/myapps",             CL_FLAG_UF2 },
     { "USB Stick",      "/media/usb/myapps",              CL_FLAG_UF2 },
     { "Temporary Logs", "/tmp/logs",                      CL_FLAG_RAW },
@@ -108,7 +109,7 @@ static const uint8_t boot_sector_hdr[62] = {
 
 static const char info_uf2_text[] =
     "UF2 Bootloader v0.1.0 F\r\n"
-    "Model: Mindstorms EV3\r\n"
+    "Model: EV3 1.10NE - A new era for EV3\r\n"
     "Board-ID: LEGO-EV3-v0\r\n";
 
 static const char index_html_text[] =
@@ -145,6 +146,19 @@ static uint32_t  uf2_total_blocks = 0;
 static uint32_t  uf2_written_blocks = 0;
 static uint8_t   uf2_written_bitmap[MAX_UF2_BLOCKS / 8];
 static char      run_filename[300];
+static int       cached_fd = -1;
+static char      cached_path[300];
+static uint32_t  cached_size = 0;
+
+static void close_cached_fd(void)
+{
+    if (cached_fd >= 0) {
+        close(cached_fd);
+        cached_fd = -1;
+        cached_path[0] = '\0';
+        cached_size = 0;
+    }
+}
 
 static size_t base_len(const char *s)
 {
@@ -362,6 +376,7 @@ static void run_rbf_program(void)
 static void alarm_handler(int sig)
 {
     (void)sig;
+    close_cached_fd();
     if (run_filename[0] != '\0') {
         run_rbf_program();
     }
@@ -495,6 +510,7 @@ void write_block(uint32_t block_no, const uint8_t *data)
 
     /* Check for disconnect notification written by d_usbdev.ko shutdown_server() */
     if (words[0] == UF2D_SHUTDOWN_MAGIC0 && words[1] == UF2D_SHUTDOWN_MAGIC1) {
+        close_cached_fd();
         logmsg("restart req, #wr=%d", (int)write_count);
         if (write_count != 0) {
             exit(0);
@@ -543,29 +559,42 @@ void write_block(uint32_t block_no, const uint8_t *data)
             }
         }
 
-        /* Ensure parent directory exists */
-        char *dir_sep = strrchr(target_path, '/');
-        if (dir_sep) {
-            *dir_sep = '\0';
-            mkdir(target_path, 0777);
-            *dir_sep = '/';
-        }
+        /* Fast path: reuse already-open fd for sequential blocks of the same file */
+        if (cached_fd < 0 || strcmp(cached_path, target_path) != 0) {
+            close_cached_fd();
 
-        int fd = open(target_path, O_WRONLY | O_CREAT, 0777);
-        if (fd < 0 && errno == ETXTBSY) {
-            unlink(target_path);
-            fd = open(target_path, O_WRONLY | O_CREAT, 0777);
-        }
+            /* Ensure parent directory exists */
+            char *dir_sep = strrchr(target_path, '/');
+            if (dir_sep) {
+                *dir_sep = '\0';
+                mkdir(target_path, 0777);
+                *dir_sep = '/';
+            }
 
-        if (fd >= 0) {
-            if (ftruncate(fd, (off_t)blk->fileSize) < 0) {
+            cached_fd = open(target_path, O_WRONLY | O_CREAT, 0777);
+            if (cached_fd < 0 && errno == ETXTBSY) {
+                unlink(target_path);
+                cached_fd = open(target_path, O_WRONLY | O_CREAT, 0777);
+            }
+            if (cached_fd >= 0) {
+                snprintf(cached_path, sizeof(cached_path), "%s", target_path);
+                cached_size = blk->fileSize;
+                if (ftruncate(cached_fd, (off_t)blk->fileSize) < 0) {
+                    /* ignored */
+                }
+            }
+        } else if (cached_size != blk->fileSize) {
+            cached_size = blk->fileSize;
+            if (ftruncate(cached_fd, (off_t)blk->fileSize) < 0) {
                 /* ignored */
             }
-            lseek(fd, (off_t)blk->targetAddr, SEEK_SET);
-            if (write(fd, blk->data, blk->payloadSize) < 0) {
+        }
+
+        if (cached_fd >= 0) {
+            lseek(cached_fd, (off_t)blk->targetAddr, SEEK_SET);
+            if (write(cached_fd, blk->data, blk->payloadSize) < 0) {
                 /* ignored */
             }
-            close(fd);
 
             size_t tlen = strlen(target_path);
             if (tlen > 4 && strcmp(target_path + tlen - 4, ".rbf") == 0) {
@@ -597,11 +626,10 @@ void write_block(uint32_t block_no, const uint8_t *data)
     if ((uf2_written_bitmap[blk->blockNo >> 3] & mask) == 0) {
         uf2_written_bitmap[blk->blockNo >> 3] |= mask;
         uf2_written_blocks++;
-        logmsg("write %d/%d #%d",
-               (int)uf2_written_blocks, (int)uf2_total_blocks, (int)blk->blockNo);
     }
 
     if (uf2_written_blocks >= uf2_total_blocks) {
+        close_cached_fd();
         if (run_filename[0] != '\0') {
             stop_running_program();
         }

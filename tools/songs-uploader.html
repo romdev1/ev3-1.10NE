@@ -1,0 +1,447 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>EV3 1.10NE Song Uploader — A new era for EV3</title>
+<style>
+  :root { --bg:#0f172a; --card:#1e293b; --accent:#f97316; --green:#22c55e; --red:#ef4444; --text:#f1f5f9; --muted:#94a3b8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--text); min-height:100vh; padding:24px; }
+  .wrap { max-width:760px; margin:0 auto; }
+  header { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; margin-bottom:20px; }
+  h1 { margin:0; font-size:1.5rem; }
+  .badge { background:var(--accent); color:#fff; font-weight:700; font-size:.75rem; padding:3px 9px; border-radius:999px; margin-left:8px; }
+  .sub { color:var(--muted); margin:4px 0 0; font-size:.9rem; }
+  .card { background:var(--card); border-radius:14px; padding:18px 20px; margin-bottom:16px; border:1px solid #334155; }
+  button { cursor:pointer; border:none; border-radius:9px; padding:10px 16px; font-weight:600; font-size:.92rem; transition:.15s; }
+  .btn-primary { background:var(--accent); color:#fff; }
+  .btn-primary:hover { filter:brightness(1.1); }
+  .btn-green { background:var(--green); color:#052e16; }
+  .btn-sec { background:#334155; color:var(--text); }
+  .btn-del { background:transparent; color:var(--red); padding:5px 9px; font-size:.82rem; border:1px solid #7f1d1d; }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  .drop { border:2px dashed #475569; border-radius:12px; padding:28px; text-align:center; cursor:pointer; transition:.15s; }
+  .drop:hover, .drop.drag { border-color:var(--accent); background:rgba(249,115,22,.08); }
+  .row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:9px 0; border-bottom:1px solid #334155; }
+  .row:last-child { border-bottom:none; }
+  .status { font-size:.9rem; color:var(--muted); margin-top:10px; min-height:20px; }
+  .bar { height:8px; background:#0f172a; border-radius:999px; overflow:hidden; margin-top:8px; }
+  .bar > div { height:100%; width:0; background:var(--accent); transition:width .1s; }
+  .meta { font-size:.82rem; color:var(--muted); }
+  a { color:#38bdf8; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>EV3 Song Uploader <span class="badge">1.10NE</span></h1>
+      <p class="sub">A new era for EV3 — Convert &amp; upload MP3, WAV, OGG, M4A, RSF, or RTTTL songs over USB</p>
+    </div>
+    <div>
+      <button id="btnConnect" class="btn-green">Connect EV3 (USB)</button>
+    </div>
+  </header>
+
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
+      <strong>Upload Songs to EV3</strong>
+      <span id="brickInfo" class="meta">Not connected — works in Chrome / Edge over USB cable</span>
+    </div>
+    <div id="dropZone" class="drop">
+      <div style="font-size:1.05rem;font-weight:600;">Drop audio files here or click to choose</div>
+      <div class="meta" style="margin-top:6px;">MP3 / WAV / OGG / M4A / FLAC (auto-converted to compact 8 kHz IMA-ADPCM WAV, ~4 KB/s) &bull; RSF &bull; RTTTL</div>
+      <input id="fileInput" type="file" multiple accept=".mp3,.wav,.ogg,.m4a,.flac,.aac,.rsf,.rtttl,.rmd,audio/*" style="display:none" />
+    </div>
+    <div class="bar"><div id="progBar"></div></div>
+    <div id="status" class="status">Ready. Open the <strong>Songs</strong> app in the Brick Apps (Port View) tab on your EV3 to play uploaded tracks.</div>
+  </div>
+
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+      <strong>Songs on EV3 (<span id="songCount">0</span>)</strong>
+      <div>
+        <span id="freeSpace" class="meta" style="margin-right:10px;"></span>
+        <button id="btnRefresh" class="btn-sec" disabled>Refresh</button>
+      </div>
+    </div>
+    <div id="songList" class="meta">Connect your EV3 1.10NE brick to view and manage songs.</div>
+  </div>
+
+  <p class="meta" style="text-align:center;">
+    Requires custom firmware <strong>EV3 1.10NE</strong> &mdash;
+    <a href="https://github.com/romdev1/ev3-1.10NE" target="_blank" rel="noopener">github.com/romdev1/ev3-1.10NE</a>
+  </p>
+</div>
+
+<script>
+(() => {
+  const NE_HELLO = 0xB0, NE_TURBO_DEPLOY = 0xB1, NE_TURBO_ACK = 0xB2, NE_TURBO_DONE = 0xB3, NE_LIST_SONGS = 0xB4, NE_DELETE_SONG = 0xB5;
+  let device = null, pktSize = 1024, recWindow = 16, msgId = 1;
+  const rxQueue = [], rxWaiters = [];
+
+  const $ = id => document.getElementById(id);
+  const setStatus = msg => { $('status').textContent = msg; };
+  const setProg = pct => { $('progBar').style.width = Math.max(0, Math.min(100, pct)) + '%'; };
+
+  function crc32(buf) {
+    let crc = 0xFFFFFFFF;
+    for (let i = 0; i < buf.length; i++) {
+      crc ^= buf[i];
+      for (let b = 0; b < 8; b++) crc = (crc >>> 1) ^ (0xEDB88320 & -(crc & 1));
+    }
+    return (~crc) >>> 0;
+  }
+
+  async function deflateRaw(data) {
+    if (typeof CompressionStream === 'undefined') return null;
+    try {
+      const cs = new CompressionStream('deflate-raw');
+      const w = cs.writable.getWriter();
+      w.write(data);
+      w.close();
+      const chunks = [];
+      const r = cs.readable.getReader();
+      let total = 0;
+      for (;;) {
+        const { value, done } = await r.read();
+        if (done) break;
+        chunks.push(value);
+        total += value.length;
+      }
+      const out = new Uint8Array(total);
+      let off = 0;
+      for (const c of chunks) { out.set(c, off); off += c.length; }
+      return out;
+    } catch { return null; }
+  }
+
+  function nextPacket(timeoutMs = 2500) {
+    if (rxQueue.length) return Promise.resolve(rxQueue.shift());
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        const idx = rxWaiters.indexOf(entry);
+        if (idx >= 0) rxWaiters.splice(idx, 1);
+        reject(new Error('Timeout waiting for EV3 response'));
+      }, timeoutMs);
+      const entry = { resolve: v => { clearTimeout(timer); resolve(v); } };
+      rxWaiters.push(entry);
+    });
+  }
+
+  async function sendReport(buf) {
+    const out = new Uint8Array(pktSize);
+    out.set(buf.subarray(0, pktSize));
+    await device.sendReport(0, out);
+  }
+
+  function buildSysCmd(sysCmd, payload) {
+    const total = 6 + payload.length;
+    const buf = new Uint8Array(total);
+    const dv = new DataView(buf.buffer);
+    dv.setUint16(0, total - 2, true);
+    dv.setUint16(2, (msgId++) & 0xFFFF, true);
+    buf[4] = 0x01;
+    buf[5] = sysCmd;
+    buf.set(payload, 6);
+    return buf;
+  }
+
+  async function connectEv3() {
+    if (!navigator.hid) { setStatus('WebHID not supported — please use Chrome or Edge.'); return; }
+    const devs = await navigator.hid.requestDevice({ filters: [{ vendorId: 0x0694, productId: 0x0005 }] });
+    if (!devs.length) return;
+    device = devs[0];
+    if (!device.opened) await device.open();
+    rxQueue.length = 0;
+    device.oninputreport = ev => {
+      const copy = new Uint8Array(ev.data.buffer.slice(ev.data.byteOffset, ev.data.byteOffset + ev.data.byteLength));
+      if (rxWaiters.length) rxWaiters.shift().resolve(copy);
+      else rxQueue.push(copy);
+    };
+
+    await sendReport(buildSysCmd(NE_HELLO, new Uint8Array([0])));
+    const rep = await nextPacket(1500);
+    if (rep[4] !== 0x03 || rep[5] !== NE_HELLO || rep[6] !== 0 || rep[7] !== 0x4E || rep[8] !== 0x45) {
+      throw new Error('This EV3 is not running custom firmware 1.10NE!');
+    }
+    const dv = new DataView(rep.buffer);
+    pktSize = dv.getUint16(11, true) || 1024;
+    recWindow = dv.getUint16(13, true) || 16;
+    const dec = new TextDecoder();
+    const z1 = rep.indexOf(0, 15);
+    const fw = dec.decode(rep.subarray(15, z1));
+    const z2 = rep.indexOf(0, z1 + 1);
+    const name = dec.decode(rep.subarray(z1 + 1, z2));
+    $('brickInfo').textContent = `Connected: ${name} (${fw}, USB ${pktSize}B)`;
+    $('btnRefresh').disabled = false;
+    setStatus(`Connected to ${name} running ${fw}!`);
+    await refreshSongs();
+  }
+
+  async function refreshSongs() {
+    if (!device) return;
+    await sendReport(buildSysCmd(NE_LIST_SONGS, new Uint8Array([0])));
+    const rep = await nextPacket(2000);
+    if (rep[4] !== 0x03 || rep[5] !== NE_LIST_SONGS) return;
+    const dv = new DataView(rep.buffer);
+    const count = dv.getUint16(7, true);
+    const freeKB = dv.getUint32(9, true);
+    $('songCount').textContent = String(count);
+    $('freeSpace').textContent = `Free: ${(freeKB / 1024).toFixed(2)} MB`;
+    let pos = 13;
+    const dec = new TextDecoder();
+    const list = $('songList');
+    if (count === 0) {
+      list.innerHTML = '<div class="meta">No user songs uploaded yet. Drop an MP3/WAV/RSF/RTTTL file above!</div>';
+      return;
+    }
+    list.innerHTML = '';
+    for (let i = 0; i < count; i++) {
+      const nlen = rep[pos];
+      const sz = dv.getUint32(pos + 1, true);
+      const fname = dec.decode(rep.subarray(pos + 5, pos + 5 + nlen));
+      pos += 5 + nlen;
+      const row = document.createElement('div');
+      row.className = 'row';
+      row.innerHTML = `<div><strong>${fname.replace(/</g,'&lt;')}</strong> <span class="meta">(${(sz/1024).toFixed(1)} KB)</span></div>`;
+      const btn = document.createElement('button');
+      btn.className = 'btn-del';
+      btn.textContent = 'Delete';
+      btn.onclick = async () => {
+        const nb = new TextEncoder().encode(fname);
+        await sendReport(buildSysCmd(NE_DELETE_SONG, nb));
+        await nextPacket(1500);
+        await refreshSongs();
+      };
+      row.appendChild(btn);
+      list.appendChild(row);
+    }
+  }
+
+  /* Encode Float32 mono audio at 8000 Hz into compact Microsoft 4-bit IMA-ADPCM WAV (~4 KB/sec!) */
+  const IMA_STEP = [
+    7,8,9,10,11,12,13,14,16,17,19,21,23,25,28,31,34,37,41,45,50,55,60,66,73,80,88,97,107,118,130,143,
+    157,173,190,209,230,253,279,307,337,371,408,449,494,544,598,658,724,796,876,963,1060,1166,1282,1411,
+    1552,1707,1878,2066,2272,2499,2749,3024,3327,3660,4026,4428,4871,5358,5894,6484,7132,7845,8630,9493,
+    10442,11487,12635,13899,15289,16818,18500,20350,22385,24623,27086,29794,32767
+  ];
+  const IMA_IDX = [-1,-1,-1,-1,2,4,6,8,-1,-1,-1,-1,2,4,6,8];
+
+  function encodeImaAdpcmWav(pcm16, sampleRate = 8000) {
+    const blockAlign = 256;
+    const samplesPerBlock = 1 + (blockAlign - 4) * 2; // 505 samples/block
+    const numBlocks = Math.ceil(pcm16.length / samplesPerBlock);
+    const dataSize = numBlocks * blockAlign;
+    const wav = new Uint8Array(60 + dataSize);
+    const dv = new DataView(wav.buffer);
+    const wrStr = (off, s) => { for (let i = 0; i < s.length; i++) wav[off + i] = s.charCodeAt(i); };
+
+    wrStr(0, 'RIFF'); dv.setUint32(4, 52 + dataSize, true); wrStr(8, 'WAVE');
+    wrStr(12, 'fmt '); dv.setUint32(16, 20, true);
+    dv.setUint16(20, 0x0011, true); // IMA-ADPCM
+    dv.setUint16(22, 1, true);      // mono
+    dv.setUint32(24, sampleRate, true);
+    dv.setUint32(28, Math.round(sampleRate * blockAlign / samplesPerBlock), true);
+    dv.setUint16(32, blockAlign, true);
+    dv.setUint16(34, 4, true);      // 4 bits/sample
+    dv.setUint16(36, 2, true);      // cbSize
+    dv.setUint16(38, samplesPerBlock, true);
+    wrStr(40, 'fact'); dv.setUint32(44, 4, true); dv.setUint32(48, pcm16.length, true);
+    wrStr(52, 'data'); dv.setUint32(56, dataSize, true);
+
+    let index = 0;
+    let outOff = 60;
+    for (let b = 0; b < numBlocks; b++) {
+      const base = b * samplesPerBlock;
+      let pred = base < pcm16.length ? pcm16[base] : 0;
+      dv.setInt16(outOff, pred, true);
+      wav[outOff + 2] = index;
+      wav[outOff + 3] = 0;
+      outOff += 4;
+      for (let i = 1; i < samplesPerBlock; i += 2) {
+        let byte = 0;
+        for (let k = 0; k < 2; k++) {
+          const s = (base + i + k < pcm16.length) ? pcm16[base + i + k] : 0;
+          let diff = s - pred;
+          let nib = 0;
+          if (diff < 0) { nib = 8; diff = -diff; }
+          const step = IMA_STEP[index];
+          let vpdiff = step >> 3;
+          if (diff >= step) { nib |= 4; diff -= step; vpdiff += step; }
+          if (diff >= (step >> 1)) { nib |= 2; diff -= (step >> 1); vpdiff += (step >> 1); }
+          if (diff >= (step >> 2)) { nib |= 1; vpdiff += (step >> 2); }
+          pred += (nib & 8) ? -vpdiff : vpdiff;
+          if (pred > 32767) pred = 32767;
+          if (pred < -32768) pred = -32768;
+          index += IMA_IDX[nib];
+          if (index < 0) index = 0;
+          if (index > 88) index = 88;
+          byte |= (k === 0) ? (nib & 0x0F) : ((nib & 0x0F) << 4);
+        }
+        wav[outOff++] = byte;
+      }
+    }
+    return wav;
+  }
+
+  async function convertAudioFile(file) {
+    const ext = (file.name.split('.').pop() || '').toLowerCase();
+    const safeBase = file.name.replace(/\.[^.]+$/, '').replace(/[^A-Za-z0-9_\- ]/g, '_').slice(0, 40) || 'song';
+    if (ext === 'rsf' || ext === 'rtttl' || ext === 'rmd') {
+      return { name: `${safeBase}.${ext}`, bytes: new Uint8Array(await file.arrayBuffer()) };
+    }
+    setStatus(`Decoding & converting ${file.name} to 8 kHz IMA-ADPCM WAV...`);
+    const ab = await file.arrayBuffer();
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const decoded = await ctx.decodeAudioData(ab.slice(0));
+    await ctx.close();
+    const targetRate = 8000;
+    const outLen = Math.max(1, Math.floor(decoded.duration * targetRate));
+    const off = new OfflineAudioContext(1, outLen, targetRate);
+    const src = off.createBufferSource();
+    src.buffer = decoded;
+    src.connect(off.destination);
+    src.start(0);
+    const rendered = await off.startRendering();
+    const f32 = rendered.getChannelData(0);
+    const pcm16 = new Int16Array(f32.length);
+    for (let i = 0; i < f32.length; i++) {
+      const v = Math.max(-1, Math.min(1, f32[i]));
+      pcm16[i] = v < 0 ? Math.round(v * 32768) : Math.round(v * 32767);
+    }
+    return { name: `${safeBase}.wav`, bytes: encodeImaAdpcmWav(pcm16, targetRate) };
+  }
+
+  async function turboUploadFile(relPath, fileBytes) {
+    const pathBytes = new TextEncoder().encode(relPath);
+    const bundle = new Uint8Array(2 + 7 + pathBytes.length + fileBytes.length);
+    const bdv = new DataView(bundle.buffer);
+    bdv.setUint16(0, 1, true);
+    bdv.setUint16(2, pathBytes.length, true);
+    bdv.setUint32(4, fileBytes.length, true);
+    bundle[8] = 0;
+    bundle.set(pathBytes, 9);
+    bundle.set(fileBytes, 9 + pathBytes.length);
+
+    let payload = bundle, flags = 0x02;
+    const comp = await deflateRaw(bundle);
+    if (comp && comp.length < bundle.length) {
+      payload = comp;
+      flags |= 0x01;
+    }
+
+    const chunkSize = pktSize - 8;
+    const totalChunks = Math.ceil(payload.length / chunkSize);
+    const crc = crc32(payload);
+    let win = recWindow;
+
+    const req = new Uint8Array(19);
+    const rdv = new DataView(req.buffer);
+    req[0] = flags;
+    rdv.setUint32(1, payload.length, true);
+    rdv.setUint32(5, bundle.length, true);
+    rdv.setUint32(9, crc, true);
+    rdv.setUint16(13, chunkSize, true);
+    rdv.setUint16(15, totalChunks, true);
+    rdv.setUint16(17, win, true);
+
+    await sendReport(buildSysCmd(NE_TURBO_DEPLOY, req));
+    const ready = await nextPacket(2000);
+    if (ready[4] !== 0x03 || ready[5] !== NE_TURBO_DEPLOY || ready[6] !== 0) {
+      throw new Error('EV3 rejected turbo transfer');
+    }
+
+    const sendChunk = async (seq, pflags, wlen) => {
+      const off = seq * chunkSize;
+      const dlen = Math.min(chunkSize, payload.length - off);
+      const pkt = new Uint8Array(8 + dlen);
+      const pdv = new DataView(pkt.buffer);
+      pkt[0] = 0x4E; pkt[1] = 0x54;
+      pdv.setUint16(2, seq, true);
+      pdv.setUint16(4, dlen, true);
+      pkt[6] = pflags;
+      pkt[7] = wlen;
+      pkt.set(payload.subarray(off, off + dlen), 8);
+      await sendReport(pkt);
+    };
+
+    const waitAck = async (ws, we) => {
+      for (let tries = 0; tries < 5; tries++) {
+        try {
+          const r = await nextPacket(180);
+          if (r[4] === 0x03 && r[5] === NE_TURBO_ACK) return r;
+        } catch {
+          const poll = new Uint8Array(6);
+          poll[0] = 0x4E; poll[1] = 0x50;
+          new DataView(poll.buffer).setUint16(2, ws, true);
+          new DataView(poll.buffer).setUint16(4, we, true);
+          await sendReport(poll);
+        }
+      }
+      throw new Error('Lost sync with EV3');
+    };
+
+    let allReceived = false;
+    let cursor = 0;
+    while (cursor < totalChunks && !allReceived) {
+      const wend = Math.min(totalChunks - 1, cursor + win - 1);
+      const wlen = wend - cursor + 1;
+      for (let s = cursor; s <= wend; s++) {
+        const isLast = s === wend;
+        const pf = isLast ? (wend === totalChunks - 1 ? 0x02 : 0x01) : 0;
+        await sendChunk(s, pf, wlen);
+      }
+      let ack = await waitAck(cursor, wend);
+      while (ack[6] === 0) {
+        const adv = new DataView(ack.buffer);
+        const missCnt = adv.getUint16(9, true);
+        if (missCnt === 0) break;
+        win = Math.max(1, Math.floor(win / 2));
+        for (let i = 0; i < missCnt; i++) {
+          const ms = adv.getUint16(11 + i * 2, true);
+          await sendChunk(ms, i === missCnt - 1 ? (wend === totalChunks - 1 ? 0x02 : 0x01) : 0, wlen);
+        }
+        ack = await waitAck(cursor, wend);
+      }
+      if (ack[6] === 1) allReceived = true;
+      cursor = wend + 1;
+      setProg((cursor * 100) / totalChunks);
+    }
+
+    const done = await nextPacket(4000);
+    if (done[4] !== 0x03 || done[5] !== NE_TURBO_DONE || done[6] !== 0) {
+      throw new Error(`EV3 commit error (${done[6]})`);
+    }
+    return new DataView(done.buffer).getUint32(7, true);
+  }
+
+  async function handleFiles(files) {
+    if (!device) { setStatus('Please connect your EV3 1.10NE first!'); return; }
+    for (const f of files) {
+      try {
+        setProg(5);
+        const conv = await convertAudioFile(f);
+        setStatus(`Uploading ${conv.name} (${(conv.bytes.length / 1024).toFixed(1)} KB)...`);
+        const ms = await turboUploadFile(`../songs/${conv.name}`, conv.bytes);
+        setProg(100);
+        setStatus(`Uploaded ${conv.name} in ${ms} ms!`);
+      } catch (e) {
+        setStatus('Error: ' + e.message);
+      }
+    }
+    await refreshSongs();
+  }
+
+  $('btnConnect').onclick = () => connectEv3().catch(e => setStatus('Error: ' + e.message));
+  $('btnRefresh').onclick = () => refreshSongs().catch(e => setStatus('Error: ' + e.message));
+  $('dropZone').onclick = () => $('fileInput').click();
+  $('fileInput').onchange = e => { handleFiles(e.target.files); e.target.value = ''; };
+  $('dropZone').ondragover = e => { e.preventDefault(); $('dropZone').classList.add('drag'); };
+  $('dropZone').ondragleave = () => $('dropZone').classList.remove('drag');
+  $('dropZone').ondrop = e => { e.preventDefault(); $('dropZone').classList.remove('drag'); handleFiles(e.dataTransfer.files); };
+})();
+</script>
+</body>
+</html>

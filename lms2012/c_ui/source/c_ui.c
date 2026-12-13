@@ -709,6 +709,10 @@ RESULT    cUiInit(void)
   UiInstance.AdcFile    =  open(ANALOG_DEVICE_NAME,O_RDWR | O_SYNC);
 
   dLcdInit((*UiInstance.pLcd).Lcd);
+  {
+    extern void cUiShowBootSplash(void);
+    cUiShowBootSplash();
+  }
 
   Hw  =  0;
   if (UiInstance.UiFile >= MIN_HANDLE)
@@ -772,7 +776,11 @@ RESULT    cUiInit(void)
   }
   else
   {
+#ifdef FIRMWARE_SUFFIX
+    snprintf(UiInstance.FwVers,FWVERS_SIZE,"V%4.2f%s",VERS,FIRMWARE_SUFFIX);
+#else
     snprintf(UiInstance.FwVers,FWVERS_SIZE,"V%4.2f%c",VERS,SPECIALVERS);
+#endif
   }
 
 
@@ -1971,6 +1979,19 @@ void      cUiUpdateLcd(void)
 #include  "POP2.xbm"
 #include  "POP3.xbm"
 #include  "PCApp.xbm"
+
+
+void      cUiShowBootSplash(void)
+{
+  extern void dLcdExec(LCD *pDisp);
+  LCDClear((*UiInstance.pLcd).Lcd);
+  dLcdRect((*UiInstance.pLcd).Lcd,FG_COLOR,2,2,174,124);
+  dLcdDrawPicture((*UiInstance.pLcd).Lcd,FG_COLOR,9,36,mindstorms_width,mindstorms_height,(UBYTE*)mindstorms_bits);
+  dLcdFillRect((*UiInstance.pLcd).Lcd,FG_COLOR,24,58,130,2);
+  dLcdDrawText((*UiInstance.pLcd).Lcd,FG_COLOR,33,74,NORMAL_FONT,(DATA8*)"Firmware 1.10NE");
+  dLcdDrawText((*UiInstance.pLcd).Lcd,FG_COLOR,45,94,NORMAL_FONT,(DATA8*)"Starting...");
+  dLcdExec(UiInstance.pLcd);
+}
 
 
 void      cUiRunScreen(void)
@@ -7033,7 +7054,11 @@ void      cUiRead(void)
 
     case GET_VERSION :
     {
+#ifdef FIRMWARE_SUFFIX
+      snprintf((char*)UiInstance.ImageBuffer,IMAGEBUFFER_SIZE,"%s V%4.2f%s(%s %s)",PROJECT,VERS,FIRMWARE_SUFFIX,__DATE__,__TIME__);
+#else
       snprintf((char*)UiInstance.ImageBuffer,IMAGEBUFFER_SIZE,"%s V%4.2f%c(%s %s)",PROJECT,VERS,SPECIALVERS,__DATE__,__TIME__);
+#endif
       Lng           = *(DATA8*)PrimParPointer();
       pDestination  =  (DATA8*)PrimParPointer();
       pSource       =  (DATA8*)UiInstance.ImageBuffer;

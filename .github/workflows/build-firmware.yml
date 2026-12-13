@@ -1,4 +1,4 @@
-name: Build EV3 1.10E Firmware
+name: Build EV3 1.10NE Firmware
 
 on:
   push:
@@ -27,13 +27,13 @@ jobs:
         with:
           context: .
           load: true
-          tags: ev3-110e-builder:latest
+          tags: ev3-110ne-builder:latest
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
       - name: Compile userspace and pack 16MB firmware image
         run: |
-          docker run --rm -v "${{ github.workspace }}:/workspace" ev3-110e-builder:latest firmware
+          docker run --rm -v "${{ github.workspace }}:/workspace" ev3-110ne-builder:latest firmware
 
       - name: Verify generated firmware image
         run: |
@@ -41,7 +41,7 @@ jobs:
           from pathlib import Path
           import hashlib
 
-          fw = Path("lms2012/open_first/EV3-1.10E-custom.bin")
+          fw = Path("lms2012/open_first/EV3-1.10NE-custom.bin")
           assert fw.exists(), "Firmware .bin was not created!"
           data = fw.read_bytes()
           assert len(data) == 16384000, f"Unexpected firmware size: {len(data)}"
@@ -50,16 +50,16 @@ jobs:
           assert data[0x250010:0x250020] == b"Compressed ROMFS", "Invalid cramfs signature"
           sha = hashlib.sha256(data).hexdigest()
           print(f"Verified {fw}: {len(data)} bytes, SHA256={sha}")
-          Path("lms2012/open_first/EV3-1.10E-custom.bin.sha256").write_text(f"{sha}  EV3-1.10E-custom.bin\n")
+          Path("lms2012/open_first/EV3-1.10NE-custom.bin.sha256").write_text(f"{sha}  EV3-1.10NE-custom.bin\n")
           EOF
 
       - name: Upload firmware artifact
         uses: actions/upload-artifact@v4
         with:
-          name: EV3-1.10E-firmware
+          name: EV3-1.10NE-firmware
           path: |
-            lms2012/open_first/EV3-1.10E-custom.bin
-            lms2012/open_first/EV3-1.10E-custom.bin.sha256
+            lms2012/open_first/EV3-1.10NE-custom.bin
+            lms2012/open_first/EV3-1.10NE-custom.bin.sha256
           if-no-files-found: error
 
       - name: Publish GitHub Release on tag push
@@ -67,6 +67,6 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            lms2012/open_first/EV3-1.10E-custom.bin
-            lms2012/open_first/EV3-1.10E-custom.bin.sha256
+            lms2012/open_first/EV3-1.10NE-custom.bin
+            lms2012/open_first/EV3-1.10NE-custom.bin.sha256
           generate_release_notes: true

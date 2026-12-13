@@ -291,7 +291,7 @@ TXTBOX;
 
 
 #define   HWVERS_SIZE       6
-#define   FWVERS_SIZE       7
+#define   FWVERS_SIZE       10
 #define   FWBUILD_SIZE      11
 #define   OSVERS_SIZE       17
 #define   OSBUILD_SIZE      11

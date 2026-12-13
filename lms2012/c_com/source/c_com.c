@@ -50,6 +50,7 @@
 #include  "c_i2c.h"
 #include  "c_output.h"
 #include  "c_memory.h"
+#include  "c_ne_turbo.h"
 
 #ifdef    DEBUG_C_COM
 #define   DEBUG
@@ -1076,7 +1077,8 @@ void      cComSystemCommand(RXBUF *pRxBuf, TXBUF *pTxBuf)
             Tmp++;
           }
 
-          pRxBuf->pFile->File  =  open(pRxBuf->pFile->Name, O_CREAT | O_WRONLY | O_TRUNC | O_SYNC, 0x666);
+          /* 1.10NE: avoid O_SYNC per-chunk flush stall during USB file download */
+          pRxBuf->pFile->File  =  open(pRxBuf->pFile->Name, O_CREAT | O_WRONLY | O_TRUNC, 0x666);
 
           if (pRxBuf->pFile->File >= 0)
           {
@@ -2405,6 +2407,15 @@ void      cComSystemCommand(RXBUF *pRxBuf, TXBUF *pTxBuf)
       pTxBuf->BlockLen = SIZEOF_RPLYBUNDLESEEDID;
     }
     break;
+
+    case NE_CMD_HELLO:
+    case NE_CMD_TURBO_DEPLOY:
+    case NE_CMD_LIST_SONGS:
+    case NE_CMD_DELETE_SONG:
+    {
+      cNeHandleSystemCommand((*pSysCmdC).Sys, pRxBuf, pTxBuf);
+    }
+    break;
   }
 }
 
@@ -2838,6 +2849,10 @@ void      cComUpdate(void)
       }
     }
     cComTxUpdate(ChNo);
+    if (ChNo == USBDEV)
+    {
+      cNePollPendingRun();
+    }
 
     // Time for USB unplug detect?
     UsbConUpdate++;

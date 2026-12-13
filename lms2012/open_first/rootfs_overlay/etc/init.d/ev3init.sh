@@ -14,6 +14,16 @@ if [ ! -d /mnt/ramdisk/settings ]; then
   echo "Default Settings in use..."
 fi
 
+# 1.10NE: Update boot splash and ensure Songs app & songs folder always exist
+if [ -x /home/root/lms2012/sys/ne_splash ]; then
+  /home/root/lms2012/sys/ne_splash --stage2 > /dev/null 2>&1 &
+fi
+mkdir -p /mnt/ramdisk/songs
+if [ -d /home/root/lms2012/sys/ne_apps/Songs ]; then
+  mkdir -p /mnt/ramdisk/apps/Songs
+  cp -f /home/root/lms2012/sys/ne_apps/Songs/* /mnt/ramdisk/apps/Songs/ 2>/dev/null || :
+fi
+
 #Read name from filesystem + update hostname 
 NAME="EV3"
 while read LINE

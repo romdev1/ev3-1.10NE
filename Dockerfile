@@ -62,9 +62,11 @@ make -B $TARGET\n\
 cp -f lms2012/Linux_AM1808/lms2012 /workspace/lms2012/lms2012/Linux_AM1808/lms2012\n\
 cp -f lms2012/Linux_AM1808/sys/lms2012 /workspace/lms2012/lms2012/Linux_AM1808/sys/lms2012\n\
 cp -f lms2012/Linux_AM1808/sys/uf2d /workspace/lms2012/lms2012/Linux_AM1808/sys/uf2d\n\
+cp -f lms2012/Linux_AM1808/sys/ne_splash /workspace/lms2012/lms2012/Linux_AM1808/sys/ne_splash\n\
+cp -f lms2012/Linux_AM1808/sys/ne_songs /workspace/lms2012/lms2012/Linux_AM1808/sys/ne_songs\n\
 cp -f lms2012/Linux_AM1808/sys/lib/*.so /workspace/lms2012/lms2012/Linux_AM1808/sys/lib/\n\
-if [ -f open_first/EV3-1.10E-custom.bin ]; then\n\
-  cp -f open_first/EV3-1.10E-custom.bin /workspace/lms2012/open_first/EV3-1.10E-custom.bin\n\
+if [ -f open_first/EV3-1.10NE-custom.bin ]; then\n\
+  cp -f open_first/EV3-1.10NE-custom.bin /workspace/lms2012/open_first/EV3-1.10NE-custom.bin\n\
 fi\n\
 ' > /usr/local/bin/ev3-build && chmod +x /usr/local/bin/ev3-build
 

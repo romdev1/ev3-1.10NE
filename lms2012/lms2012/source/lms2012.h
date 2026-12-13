@@ -271,6 +271,7 @@ char      *HwId = "03";
 #ifdef EDUCATIONVERS
 
 #define   SPECIALVERS                   'E'
+#define   FIRMWARE_SUFFIX               "NE"
 #define   LEGO_BUNDLE_SEED_ID           "9YZJD9MXPZ"
 #define   LEGO_BUNDLE_ID                "com.lego.education.ev3"
 

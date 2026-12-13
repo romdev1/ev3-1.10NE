@@ -2,6 +2,8 @@
 lms2012/build/
 lms2012/open_first/EV3.cramfs.bin
 lms2012/open_first/EV3-1.10E-custom.bin
+lms2012/open_first/EV3-1.10NE-custom.bin
+lms2012/open_first/EV3-1.10NE-custom.bin.sha256
 lms2012/open_first/EV3-image.*.bin
 
 # Object and dependency files

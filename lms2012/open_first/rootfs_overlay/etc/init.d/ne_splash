@@ -1,0 +1,5 @@
+#!/bin/sh
+# EV3 1.10NE early boot splash screen ("A new era for EV3")
+if [ -x /home/root/lms2012/sys/ne_splash ] && [ -c /dev/fb0 ]; then
+  /home/root/lms2012/sys/ne_splash &
+fi

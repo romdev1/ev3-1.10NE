@@ -137,7 +137,6 @@ static void handle_read(uint32_t block_no, uint32_t num_blocks)
     uint8_t buf[NBD_BLOCK_SIZE];
     uint32_t i;
 
-    logmsg("read @%d len=%d", (int)block_no, (int)num_blocks);
     reply.error = 0;
     write_all(sk, &reply, sizeof(reply));
 
@@ -152,7 +151,6 @@ static void handle_write(uint32_t block_no, uint32_t num_blocks)
     uint8_t buf[NBD_BLOCK_SIZE];
     uint32_t i;
 
-    logmsg("write @%d len=%d", (int)block_no, (int)num_blocks);
     for (i = 0; i < num_blocks; i++) {
         read_all(sk, buf, sizeof(buf));
         write_block(block_no + i, buf);

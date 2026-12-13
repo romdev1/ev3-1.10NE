@@ -34,3 +34,5 @@ lms2012/open_first/uImage binary
 lms2012/lms2012/Linux_AM1808/lms2012 binary
 lms2012/lms2012/Linux_AM1808/sys/lms2012 binary
 lms2012/lms2012/Linux_AM1808/sys/uf2d binary
+lms2012/lms2012/Linux_AM1808/sys/ne_splash binary
+lms2012/lms2012/Linux_AM1808/sys/ne_songs binary

@@ -1,82 +1,51 @@
-# LEGO MINDSTORMS EV3 Firmware 1.10E — Исходный код
+# Кастомная прошивка LEGO EV3 1.10NE — *A new era for EV3*
 
-[![Build EV3 1.10E Firmware](https://github.com/romdev1/ev3sources/actions/workflows/build-firmware.yml/badge.svg)](https://github.com/romdev1/ev3sources/actions/workflows/build-firmware.yml)
+[![Build EV3 1.10NE Firmware](https://github.com/romdev1/ev3-1.10NE/actions/workflows/build-firmware.yml/badge.svg)](https://github.com/romdev1/ev3-1.10NE/actions/workflows/build-firmware.yml)
 
-[English](README.md) | **Русский** | [Suomi](README.fi.md)
+[English](README.md) | **Русский**
 
-Восстановленное полное дерево исходного кода и воспроизводимая среда сборки в Docker для прошивки **LEGO MINDSTORMS EV3 1.10E** (версия с поддержкой Microsoft MakeCode и виртуального USB-накопителя UF2). Проект основан на официально опубликованных исходниках LEGO `lms2012` (1.09) и побайтовом/дизассемблерном анализе оригинального образа `LME-EV3_Firmware_1.10E.bin`.
-
----
-
-## Что изменилось между 1.09 и 1.10E
-
-Побайтовое сравнение и анализ таблиц символов между официальной версией `1.09` и `LME-EV3_Firmware_1.10E.bin` показали, что около 98% прошивки совпадает с `1.09`. Все реальные отличия восстановлены в этом репозитории:
-
-| Компонент | Статус относительно 1.09 | Подробности |
-|---|---|---|
-| Виртуальная машина `lms2012` (`lms2012`, `validate`, `c_branch`, `c_compare`, `c_math`, `c_move`, `c_timer`) | Только обновление версии | `VERS 1.10` + `#define EDUCATIONVERS` в `lms2012/source/lms2012.h`; `BYTECODE_VERSION 1.10` в `lms2012/source/bytecodes.h` (пересобранный бинарник совпадает с официальным 1.10E до байта: **122 762 Б**). |
-| `c_input`, `c_memory`, `c_output`, `c_sound` | Идентичны | Пересобранные `.so`-библиотеки совпадают с официальными 1.10E по размеру байт-в-байт. |
-| `c_com` (`libc_com.so`) | Только переключение макроса | Сборка с `#define EDUCATIONVERS` (переключает строки Apple MFi на `9YZJD9MXPZ` / `com.lego.education.ev3`). Добавлен `#include <linux/i2c.h>` в `c_i2c.c` для автономной сборки без PSP SDK. |
-| `c_ui` (`libc_ui.so`) | Изменена 1 функция | В `dLcdDrawBitmap()` (`c_ui/source/d_lcd.c`) добавлено обнуление отрицательных координат (`if (X0 < 0) X0 = 0; if (Y0 < 0) Y0 = 0;`). |
-| `uf2d` (`lms2012/uf2d/`) | **Новый демон (восстановлен на C)** | NBD-сервер виртуальной ФС FAT16 / UF2 на `/dev/nbd0` (65 000 × 512 Б), генерирует `info_uf2.txt`, `index.html`, `dmesg.txt`, виртуальные папки (`Projects`, `SD Card`, `USB Stick`, `Temporary Logs`, `Permanent Logs`), распаковывает `.uf2` и автоматически запускает `.rbf` через `ioctl(0x4400746c)` в `/dev/lms_usbdev`. |
-| `d_usbdev` (`d_usbdev/Linuxmod_AM1808/`) | **Композитный USB-драйвер** | Объединяет LEGO HID (`f_rudolf`) и `f_mass_storage` из Linux 2.6.33-rc4 (`file=/dev/nbd0`), добавляет `Device1Ioctl` (`0x4400746c`), sysfs-атрибут `lun0/active` и `shutdown_server()` с магическим сектором `{0x20da6d81, 0x747e09d4}` по смещению `50000 * 512`. См. `f_mass_storage_ev3_additions.c`. |
-| Остальные 11 модулей ядра (`d_*.ko`) | Идентичны | Без изменений относительно 1.09. |
-| Ядро Linux (`uImage`, 2.6.33-rc4) | 2 опции в `.config` | Точный `IKCONFIG` извлечён в `open_first/LEGOBoard.config`: `+CONFIG_BLK_DEV_NBD=y` и `+CONFIG_MUSB_PIO_ONLY=y` (вместо TI CPPI41 DMA). |
-| Загрузчик U-Boot (`open_first/uBoot`) | Обновлено окружение | Извлечён из 1.10E (`loadaddr=0xC0700000`, чтение ядра `0x200000`, убран флаг `quiet`). |
-| Скрипты rootfs и Wi-Fi (`open_first/rootfs_overlay/`) | Обновлены | `sys/init` запускает `uf2d&` и передаёт `file=/dev/nbd0` в `d_usbdev.ko`; `ev3init.sh` загружает `rtl8192cu.ko` (вместо `edimax01.ko`) и выполняет `/mnt/ramdisk/rc.local`. |
+Кастомная прошивка **1.10NE** (*New Era*) для **LEGO EV3**, созданная на основе исходников **EV3 1.10E** ([romdev1/ev3sources](https://github.com/romdev1/ev3sources)). Полностью совместима со стандартными программами EV3, MakeCode UF2 и BrickCode, добавляя собственный экран загрузки, встроенный плеер пользовательских песен и сверхбыструю загрузку программ по USB-кабелю.
 
 ---
 
-## Быстрый старт: сборка через Docker
+## Что нового в 1.10NE
 
-Прилагаемый `Dockerfile` устанавливает **оригинальный кросс-компилятор LEGO EV3** (`Sourcery G++ Lite 2009q1-203`, GCC 4.3.3, glibc 2.8), благодаря чему собранные бинарники на 100% совместимы по ABI с блоком EV3.
+1. **Экран загрузки «A new era for EV3»**
+   - Заменяет надпись **MINDSTORMS** на **«A new era for EV3»** на раннем этапе загрузки Linux (`ne_splash` в `/etc/rcS.d/S04ne_splash` и `ev3init.sh`), при запуске `lms2012` (`cUiShowBootSplash`), на экране выполнения программ (`mindstorms.xbm`), экране выключения (`mindstorms.rgf`) и в `info_uf2.txt`.
+2. **Версия прошивки `V1.10NE`**
+   - Отображается как **`V1.10NE`** в меню *Brick Info* (`Brick Info.rbf` пропатчен для вывода полной строки, буфер `FWVERS_SIZE` расширен) и в `GET_VERSION`, сохраняя совместимость `BYTECODE_VERSION = 1.10`.
+3. **Свои песни на EV3 (вкладка приложений рядом с Port View)**
+   - В 3-й вкладке блока EV3 (где *Port View*, *Motor Control*, *IR Control*, *Brick Program*) добавлено приложение **Songs**.
+   - Снято стандартное ограничение EV3 в 8 секунд — песни любой длительности воспроизводятся из:
+     - Внутренней памяти: `/mnt/ramdisk/songs` (сохраняется после выключения)
+     - SD-карты: `/media/card/songs` и `/media/card`
+     - USB-флешки: `/media/usb/songs` и `/media/usb`
+     - Встроенных демо-мелодий
+   - Поддерживаются форматы **`.wav`** (8/16-бит PCM и 4-бит Microsoft IMA-ADPCM, моно/стерео, любая частота дискретизации с ресемплингом на лету до 8 кГц), **`.rsf`** (RAW и ADPCM, включая длинные файлы) и мелодии **`.rtttl` / `.rmd`**.
+   - Загружать свои треки (включая **MP3, WAV, OGG, M4A, FLAC** с автоматической конвертацией в компактный 8 кГц IMA-ADPCM WAV ~4 КБ/с) можно прямо из **BrickCode** (*Upload Songs (1.10NE)*) или через автономную веб-страницу [`tools/songs-uploader.html`](tools/songs-uploader.html) в Chrome/Edge по USB-кабелю.
+4. **Сверхбыстрая загрузка по кабелю `1.10NE Turbo USB` (`0xB0`–`0xB5`)**
+   - Выделенный цикл приёма WebHID внутри `libc_com.so` с конвейерными окнами по 16 пакетов, выборочной переотправкой (NACK), проверкой CRC-32, распаковкой сжатия Deflate (RFC 1951) прямо на блоке EV3, мгновенной остановкой старой программы и автозапуском `.rbf`.
+   - Не требует установки дополнительных драйверов на Windows/macOS/Linux (используется штатный USB 2.0 High-Speed 1024-байтовый HID-интерфейс EV3).
 
-### 1. Сборка Docker-образа с тулчейном (один раз)
+---
+
+## Сборка через Docker
+
 ```bash
-docker build -t ev3-110e-builder .
+# 1. Собрать контейнер с оригинальным компилятором ARMv5 (один раз)
+docker build -t ev3-110ne-builder .
+
+# 2. Собрать готовый 16 МБ образ прошивки (.bin)
+docker run --rm -v "${PWD}:/workspace" ev3-110ne-builder firmware
 ```
 
-### 2. Компиляция всего userspace (`libc_*.so`, `lms2012`, `uf2d`)
-```bash
-# Linux / macOS
-docker run --rm -v "$(pwd):/workspace" ev3-110e-builder all
-
-# Windows PowerShell
-docker run --rm -v "${PWD}:/workspace" ev3-110e-builder all
+Готовый образ (ровно 16 384 000 байт) появится по пути:
 ```
-
-### 3. Сборка полного 16 МБ образа прошивки (`.bin`)
-```bash
-# Linux / macOS
-docker run --rm -v "$(pwd):/workspace" ev3-110e-builder firmware
-
-# Windows PowerShell
-docker run --rm -v "${PWD}:/workspace" ev3-110e-builder firmware
+lms2012/open_first/EV3-1.10NE-custom.bin
 ```
-Готовый образ прошивки размером `16 384 000` байт сохраняется по пути:
-```
-lms2012/open_first/EV3-1.10E-custom.bin
-```
-
-### Автоматическая сборка в GitHub Actions
-При каждом пуше в `main`, pull request или ручном запуске (`Actions → Build EV3 1.10E Firmware → Run workflow`) автоматически собирается и проверяется 16 МБ образ прошивки, а `EV3-1.10E-custom.bin` и его контрольная сумма `.sha256` загружаются в артефакты сборки. При пуше тега версии (например, `git tag v1.10E && git push origin v1.10E`) автоматически создаётся **GitHub Release** с прикреплённым бинарным образом.
 
 ---
 
-## Пересборка `d_usbdev.ko` или ядра Linux (опционально)
+## Лицензия
 
-Готовые `uBoot`, `uImage` и модули `d_*.ko` из 1.10E уже включены в репозиторий, поэтому редактировать и пересобирать весь userspace (`lms2012`, `c_*`, `uf2d`, UI `.rbf`, скрипты) можно сразу.
-
-Если потребуется изменить само ядро или `d_usbdev.ko`:
-1. Получите дерево исходного кода ядра EV3 Linux 2.6.33-rc4 (например, из `mindboards/ev3sources`).
-2. Соберите ядро с конфигом `lms2012/open_first/LEGOBoard.config`.
-3. Скопируйте `drivers/usb/gadget/f_mass_storage.c` (и `storage_common.c`) из дерева ядра в `lms2012/d_usbdev/Linuxmod_AM1808/` и примените 6 правок, описанных в `lms2012/d_usbdev/Linuxmod_AM1808/f_mass_storage_ev3_additions.c`.
-4. Соберите `d_usbdev.ko` против собранного дерева ядра тулчейном `arm-none-linux-gnueabi-` (2009q1-203).
-
----
-
-## Лицензия и благодарности
-
-- Оригинальная прошивка `lms2012`: Copyright (C) 2010–2013 The LEGO Group, распространяется под лицензией **GPL-2.0-or-later** (см. [LICENSE](LICENSE)).
-- Восстановленные изменения 1.10E (`uf2d`, правки `d_usbdev`, исправление `dLcdDrawBitmap`, переносной `Makefile`, `Dockerfile`) распространяются под той же лицензией **GPL-2.0-or-later**.
-- LEGO® и MINDSTORMS® являются товарными знаками The LEGO Group; проект является независимой реконструкцией сообщества и не аффилирован с The LEGO Group.
+Основано на открытых исходниках LEGO `lms2012` и [romdev1/ev3sources](https://github.com/romdev1/ev3sources), лицензия **GPL-2.0-or-later** ([LICENSE](LICENSE)).
